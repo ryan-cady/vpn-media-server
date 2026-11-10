@@ -69,8 +69,9 @@ The installer will guide you through selecting:
 | **Tautulli** | 8181 | Plex monitoring & statistics | ❌ No |
 | **Seerr** | 5055 | Plex/Jellyfin request management | ❌ No |
 | **Channels Manager** | 8090 | Bulk channel management for Channels DVR | ❌ No |
+| **Dispatcharr** *or* **Threadfin** | 9191 / 34400 | IPTV manager & M3U/EPG source for Channels DVR (pick one) | ✅ Yes |
 
-**Note:** Media servers and companion tools run outside VPN for optimal streaming performance and device discovery.
+**Note:** The IPTV manager (Dispatcharr or Threadfin) runs through the VPN so your IPTV provider sees the VPN IP, not your home IP. Other media servers and companion tools run outside VPN for optimal streaming performance and device discovery.
 
 ---
 
@@ -133,6 +134,7 @@ Don't see yours? Gluetun supports **50+ VPN providers** - select "Custom" during
                                              - Lidarr
                                              - Readarr
                                              - Bazarr
+                                             - Dispatcharr/Threadfin
                                              - Prowlarr
                                              - Jackett
                                              - FlareSolverr
@@ -395,6 +397,88 @@ channels-manager:
     - CHANNELS_DVR_HOST=YOUR_SERVER_IP:8089
   ports:
     - "8090:80"
+  restart: unless-stopped
+```
+
+### 8. Optional: Set Up an IPTV Manager (Dispatcharr or Threadfin)
+
+If you chose Channels DVR, the installer lets you pick **one** IPTV manager. Both run through the VPN and feed Channels DVR the same way: an M3U playlist URL plus an XMLTV guide URL.
+
+| | Dispatcharr | Threadfin |
+|---|---|---|
+| Best for | Many sources, auto EPG matching, stream failover, multi-user | Simple setup, low resource use |
+| Inputs | M3U, Xtream Codes, XMLTV, Schedules Direct | M3U, XMLTV |
+| Extras | DVR, VOD, transcoding profiles, live stats, plugins | Channel mapping, buffering (FFmpeg/VLC) |
+| Web UI | http://YOUR_IP:9191 | http://YOUR_IP:34400/web |
+
+#### Dispatcharr
+
+Dispatcharr manages IPTV playlists (M3U / Xtream Codes) and EPG guide data, then serves them to Channels DVR as a custom channel source. It runs through the VPN, so streams come from the VPN IP.
+
+```
+1. Go to http://YOUR_IP:9191 and create the admin account
+2. M3U & EPG Manager → add your IPTV playlist(s) and EPG source(s)
+3. Channels → add the streams you want and match them to EPG data
+4. Copy the M3U and EPG (XMLTV) URLs Dispatcharr shows for your channels
+5. In Channels DVR (http://YOUR_IP:8089):
+   Settings → Sources → Add Source → Custom Channels
+   - Stream Format: MPEG-TS
+   - Source URL: Dispatcharr's M3U URL (use http://YOUR_IP:9191/...)
+   - XMLTV Guide Data: Dispatcharr's EPG URL
+```
+
+Dispatcharr can also act as an HDHomeRun tuner for Plex, Emby, or Jellyfin.
+
+**Manual setup** (if not installed via the installer):
+
+```yaml
+# Add "- 9191:9191" under gluetun's ports, then add:
+dispatcharr:
+  image: ghcr.io/dispatcharr/dispatcharr:latest
+  container_name: dispatcharr
+  network_mode: "service:gluetun"
+  environment:
+    - DISPATCHARR_ENV=aio
+    - REDIS_HOST=localhost
+    - CELERY_BROKER_URL=redis://localhost:6379/0
+  volumes:
+    - ./dispatcharr/data:/data
+  depends_on:
+    - gluetun
+  restart: unless-stopped
+```
+
+#### Threadfin
+
+Threadfin is a lightweight M3U/EPG proxy (a fork of xTeVe).
+
+```
+1. Go to http://YOUR_IP:34400/web and run the setup wizard
+2. Add your M3U playlist(s) and XMLTV guide source(s)
+3. Mapping → enable the channels you want and assign guide data
+4. In Channels DVR (http://YOUR_IP:8089):
+   Settings → Sources → Add Source → Custom Channels
+   - Stream Format: MPEG-TS
+   - Source URL: http://YOUR_IP:34400/m3u/threadfin.m3u
+   - XMLTV Guide Data: http://YOUR_IP:34400/xmltv/threadfin.xml
+```
+
+**Manual setup** (if not installed via the installer):
+
+```yaml
+# Add "- 34400:34400" under gluetun's ports, then add:
+threadfin:
+  image: fyb3roptik/threadfin:latest
+  container_name: threadfin
+  network_mode: "service:gluetun"
+  environment:
+    - PUID=1000
+    - PGID=1000
+  volumes:
+    - ./threadfin/config:/home/threadfin/conf
+    - ./threadfin/temp:/tmp/threadfin:rw
+  depends_on:
+    - gluetun
   restart: unless-stopped
 ```
 
@@ -665,6 +749,8 @@ This project uses excellent open-source software:
 - [Seerr](https://github.com/seerr-team/seerr) - Request management for Plex/Jellyfin
 - [Tautulli](https://tautulli.com/) - Plex monitoring
 - [Channels Manager](https://github.com/ryan-cady/channels-manager) - Bulk channel management for Channels DVR
+- [Dispatcharr](https://github.com/Dispatcharr/Dispatcharr) - IPTV & stream management
+- [Threadfin](https://github.com/Threadfin/Threadfin) - M3U/EPG proxy for IPTV
 
 ---
 

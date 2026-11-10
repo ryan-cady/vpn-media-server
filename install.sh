@@ -175,6 +175,26 @@ if [[ " ${SELECTED_MEDIA_SERVERS[@]} " =~ " channels-dvr " ]]; then
         SELECTED_OPTIONAL_SERVICES+=("channels-manager")
         echo -e "${GREEN}✓ Channels Manager will be installed${NC}"
     fi
+
+    echo ""
+    echo "IPTV manager for Channels DVR (routed through VPN):"
+    echo "  1) None"
+    echo "  2) Dispatcharr - full-featured: M3U/Xtream, EPG matching, failover, stats"
+    echo "  3) Threadfin   - lightweight M3U/EPG proxy (xTeVe fork)"
+    read -p "Select IPTV manager [1]: " IPTV_CHOICE
+    case ${IPTV_CHOICE:-1} in
+        2)
+            SELECTED_OPTIONAL_SERVICES+=("dispatcharr")
+            echo -e "${GREEN}✓ Dispatcharr will be installed${NC}"
+            ;;
+        3)
+            SELECTED_OPTIONAL_SERVICES+=("threadfin")
+            echo -e "${GREEN}✓ Threadfin will be installed${NC}"
+            ;;
+        *)
+            echo "  No IPTV manager selected"
+            ;;
+    esac
 fi
 
 echo ""
@@ -407,6 +427,12 @@ if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " bazarr " ]]; then
 fi
 if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " flaresolverr " ]]; then
     echo '      - "${FLARESOLVERR_PORT:-8191}:8191"' >> docker-compose.yml
+fi
+if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " dispatcharr " ]]; then
+    echo '      - "${DISPATCHARR_PORT:-9191}:9191"' >> docker-compose.yml
+fi
+if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " threadfin " ]]; then
+    echo '      - "${THREADFIN_PORT:-34400}:34400"' >> docker-compose.yml
 fi
 
 # Continue with gluetun environment
@@ -716,6 +742,47 @@ if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " channels-manager " ]]; then
 EOF
 fi
 
+if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " dispatcharr " ]]; then
+    cat >> docker-compose.yml << 'EOF'
+
+  dispatcharr:
+    image: ghcr.io/dispatcharr/dispatcharr:latest
+    container_name: dispatcharr
+    network_mode: "service:gluetun"
+    environment:
+      - DISPATCHARR_ENV=aio
+      - REDIS_HOST=localhost
+      - CELERY_BROKER_URL=redis://localhost:6379/0
+      - DISPATCHARR_LOG_LEVEL=info
+      - TZ=${TZ}
+    volumes:
+      - ./dispatcharr/data:/data
+    depends_on:
+      - gluetun
+    restart: unless-stopped
+EOF
+fi
+
+if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " threadfin " ]]; then
+    cat >> docker-compose.yml << 'EOF'
+
+  threadfin:
+    image: fyb3roptik/threadfin:latest
+    container_name: threadfin
+    network_mode: "service:gluetun"
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+    volumes:
+      - ./threadfin/config:/home/threadfin/conf
+      - ./threadfin/temp:/tmp/threadfin:rw
+    depends_on:
+      - gluetun
+    restart: unless-stopped
+EOF
+fi
+
 echo -e "${GREEN}✓ Created docker-compose.yml${NC}"
 
 # Create .env file
@@ -793,6 +860,8 @@ EOF
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " tautulli " ]] && echo "TAUTULLI_PORT=8181" >> .env
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " seerr " ]] && echo "SEERR_PORT=5055" >> .env
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " channels-manager " ]] && echo -e "CHANNELS_MANAGER_PORT=8090\nCHANNELS_DVR_HOST=${SERVER_IP}:8089" >> .env
+[[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " dispatcharr " ]] && echo "DISPATCHARR_PORT=9191" >> .env
+[[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " threadfin " ]] && echo "THREADFIN_PORT=34400" >> .env
 
 echo -e "${GREEN}✓ Created .env file${NC}"
 echo ""
@@ -813,6 +882,8 @@ done
 
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " readarr " ]] && mkdir -p media/books
 [[ " ${SELECTED_MEDIA_SERVERS[@]} " =~ " channels-dvr " ]] && mkdir -p media/recordings
+[[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " dispatcharr " ]] && mkdir -p dispatcharr/data
+[[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " threadfin " ]] && mkdir -p threadfin/temp
 
 chmod -R 755 ./*
 echo -e "${GREEN}✓ Created all directories${NC}"
@@ -879,6 +950,8 @@ for service in "${SELECTED_OPTIONAL_SERVICES[@]}"; do
         tautulli) echo "  - Tautulli:         http://${SERVER_IP}:8181" ;;
         seerr) echo "  - Seerr:            http://${SERVER_IP}:5055" ;;
         channels-manager) echo "  - Channels Manager: http://${SERVER_IP}:8090" ;;
+        dispatcharr) echo "  - Dispatcharr:      http://${SERVER_IP}:9191" ;;
+        threadfin) echo "  - Threadfin:        http://${SERVER_IP}:34400/web" ;;
     esac
 done
 

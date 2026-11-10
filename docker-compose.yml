@@ -30,6 +30,9 @@ services:
       - "${PROWLARR_PORT:-9696}:9696"
       # FlareSolverr
       - "${FLARESOLVERR_PORT:-8191}:8191"
+      # IPTV manager: use Dispatcharr OR Threadfin (swap the comments to switch)
+      - "${DISPATCHARR_PORT:-9191}:9191"     # Dispatcharr
+      # - "${THREADFIN_PORT:-34400}:34400"   # Threadfin
     environment:
       # VPN Provider Configuration (configured during install)
       - VPN_SERVICE_PROVIDER=${VPN_SERVICE_PROVIDER:-private internet access}
@@ -209,6 +212,39 @@ services:
     depends_on:
       - gluetun
     restart: unless-stopped
+
+  # Dispatcharr - Routes through VPN (IPTV/stream manager, feeds Channels DVR)
+  dispatcharr:
+    image: ghcr.io/dispatcharr/dispatcharr:latest
+    container_name: dispatcharr
+    network_mode: "service:gluetun"
+    environment:
+      - DISPATCHARR_ENV=aio
+      - REDIS_HOST=localhost
+      - CELERY_BROKER_URL=redis://localhost:6379/0
+      - DISPATCHARR_LOG_LEVEL=info
+      - TZ=${TZ:-America/New_York}
+    volumes:
+      - ./dispatcharr/data:/data
+    depends_on:
+      - gluetun
+    restart: unless-stopped
+
+  # Threadfin - Routes through VPN (alternative to Dispatcharr; use one or the other)
+  # threadfin:
+  #   image: fyb3roptik/threadfin:latest
+  #   container_name: threadfin
+  #   network_mode: "service:gluetun"
+  #   environment:
+  #     - PUID=${PUID:-1000}
+  #     - PGID=${PGID:-1000}
+  #     - TZ=${TZ:-America/New_York}
+  #   volumes:
+  #     - ./threadfin/config:/home/threadfin/conf
+  #     - ./threadfin/temp:/tmp/threadfin:rw
+  #   depends_on:
+  #     - gluetun
+  #   restart: unless-stopped
 
   # Plex Media Server - Direct network access (NOT through VPN)
   plex:
