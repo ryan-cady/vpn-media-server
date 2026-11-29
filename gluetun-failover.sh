@@ -4,9 +4,11 @@
 # Runs gluetun connected to the primary location. If the tunnel is not healthy
 # within VPN_FAILOVER_TIMEOUT seconds (or gluetun exits), gluetun is restarted
 # against the next fallback location, in order, wrapping back to the primary
-# after the last one. Because this runs inside the gluetun container, the
-# network namespace (and the kill switch) stays in place, so containers using
-# network_mode: service:gluetun keep working across switches.
+# after the last one. This runs inside the gluetun container, so containers
+# using network_mode: service:gluetun don't need to be recreated.
+#
+# WARNING: the kill switch has not been verified while gluetun restarts during
+# a switch. Traffic could leak outside the VPN. Failover is off by default.
 #
 # Environment:
 #   VPN_PRIMARY_LOCATION    first location to try (default: value of $VPN_LOCATION_VAR)

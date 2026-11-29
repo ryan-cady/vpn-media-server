@@ -590,11 +590,19 @@ docker compose up -d
 ```
 
 #### Automatic Region Failover
-If the primary region (`VPN_SERVER_REGION`) doesn't give a healthy tunnel within
+Failover is **off by default**. To turn it on, set `VPN_FALLBACK_REGIONS` in `.env` to a
+comma-separated list of regions, then run `docker compose up -d`.
+
+> ⚠️ **The kill switch has not been verified during a region switch.** Gluetun restarts
+> during the switch, and traffic could leak outside the VPN. Don't rely on failover for
+> leak protection until this has been tested.
+
+When it's on, if the primary region (`VPN_SERVER_REGION`) doesn't give a healthy tunnel within
 `VPN_FAILOVER_TIMEOUT` seconds (default 120), gluetun switches to the next region in
 `VPN_FALLBACK_REGIONS`, in order, and wraps back to the primary after the last one.
-The switch happens inside the gluetun container, so the kill switch stays on and the
-services routed through the VPN keep running. Set `VPN_FALLBACK_REGIONS=` (empty) to turn it off.
+The switch happens inside the gluetun container, so the services routed through the VPN
+don't need to be recreated. To turn failover off, set `VPN_FALLBACK_REGIONS=` (empty) and
+run `docker compose up -d`.
 
 ```bash
 # See which region is in use and any failovers
@@ -653,8 +661,8 @@ VPN_TYPE=openvpn
 VPN_USERNAME=your_username
 VPN_PASSWORD=your_password
 VPN_SERVER_REGION=US New York
-VPN_FALLBACK_REGIONS=US East,US Washington DC,US Chicago  # tried in order if primary fails
-VPN_FAILOVER_TIMEOUT=120                                 # seconds before trying next region
+VPN_FALLBACK_REGIONS=     # off by default; see Automatic Region Failover
+VPN_FAILOVER_TIMEOUT=120  # seconds before trying next region
 
 # Network
 LOCAL_NETWORK=192.168.1.0/24
