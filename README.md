@@ -586,8 +586,22 @@ docker logs gluetun -f
 
 # Try different region
 nano .env  # Change VPN_SERVER_REGION
-docker compose restart gluetun
+docker compose up -d
 ```
+
+#### Automatic Region Failover
+If the primary region (`VPN_SERVER_REGION`) doesn't give a healthy tunnel within
+`VPN_FAILOVER_TIMEOUT` seconds (default 120), gluetun switches to the next region in
+`VPN_FALLBACK_REGIONS`, in order, and wraps back to the primary after the last one.
+The switch happens inside the gluetun container, so the kill switch stays on and the
+services routed through the VPN keep running. Set `VPN_FALLBACK_REGIONS=` (empty) to turn it off.
+
+```bash
+# See which region is in use and any failovers
+docker logs gluetun 2>&1 | grep failover
+```
+
+Once it's on a fallback region it stays there. Run `docker compose restart gluetun` to try the primary again.
 
 #### Can't Access Services
 ```bash
@@ -639,6 +653,8 @@ VPN_TYPE=openvpn
 VPN_USERNAME=your_username
 VPN_PASSWORD=your_password
 VPN_SERVER_REGION=US New York
+VPN_FALLBACK_REGIONS=US East,US Washington DC,US Chicago  # tried in order if primary fails
+VPN_FAILOVER_TIMEOUT=120                                 # seconds before trying next region
 
 # Network
 LOCAL_NETWORK=192.168.1.0/24

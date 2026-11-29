@@ -355,6 +355,30 @@ fi
 echo "Using region: $VPN_REGION"
 echo ""
 
+# Fallback regions: used in order if the primary region can't connect
+if [ "$VPN_PROVIDER" = "private internet access" ]; then
+    case "$VPN_REGION" in
+        US*)          DEFAULT_FALLBACKS="US East,US Washington DC,US Chicago,US New York" ;;
+        UK*)          DEFAULT_FALLBACKS="UK London,UK Manchester,UK Southampton,Netherlands" ;;
+        Netherlands)  DEFAULT_FALLBACKS="DE Frankfurt,Belgium,UK London" ;;
+        CA*|Canada*)  DEFAULT_FALLBACKS="CA Toronto,CA Montreal,CA Vancouver,US East" ;;
+        *)            DEFAULT_FALLBACKS="" ;;
+    esac
+elif [ "$VPN_PROVIDER" = "nordvpn" ]; then
+    DEFAULT_FALLBACKS="United States,Canada,United Kingdom,Netherlands"
+else
+    DEFAULT_FALLBACKS=""
+fi
+# Drop the primary region from the defaults and keep the first three
+DEFAULT_FALLBACKS=$(echo "$DEFAULT_FALLBACKS" | tr ',' '\n' | grep -vxF "$VPN_REGION" | head -n 3 | paste -sd, -)
+
+echo "If $VPN_REGION can't connect, the VPN will try fallback regions in order."
+read -p "Fallback regions, comma-separated (enter 'none' to disable) [${DEFAULT_FALLBACKS:-none}]: " VPN_FALLBACKS
+VPN_FALLBACKS=${VPN_FALLBACKS:-$DEFAULT_FALLBACKS}
+[ "$VPN_FALLBACKS" = "none" ] && VPN_FALLBACKS=""
+echo "Fallback regions: ${VPN_FALLBACKS:-none}"
+echo ""
+
 echo -e "${BLUE}Step 7: Configuring system settings...${NC}"
 echo "=========================================="
 
@@ -407,6 +431,7 @@ services:
       - NET_ADMIN
     devices:
       - /dev/net/tun:/dev/net/tun
+    entrypoint: ["/bin/sh", "/gluetun-failover.sh"]
     ports:
       - "${QBITTORRENT_PORT:-8080}:8080"
       - "${TORRENT_PORT:-6881}:6881"
@@ -446,11 +471,14 @@ cat >> docker-compose.yml << 'EOF'
       - WIREGUARD_PRIVATE_KEY=${WIREGUARD_PRIVATE_KEY}
       - WIREGUARD_ADDRESSES=${WIREGUARD_ADDRESSES}
       - SERVER_REGIONS=${VPN_SERVER_REGION}
+      - VPN_FALLBACK_LOCATIONS=${VPN_FALLBACK_REGIONS:-}
+      - VPN_FAILOVER_TIMEOUT=${VPN_FAILOVER_TIMEOUT:-120}
       - FIREWALL_OUTBOUND_SUBNETS=${LOCAL_NETWORK}
       - FIREWALL_VPN_INPUT_PORTS=${TORRENT_PORT:-6881}
       - TZ=${TZ}
     volumes:
       - ./gluetun:/gluetun
+      - ./gluetun-failover.sh:/gluetun-failover.sh:ro
     restart: unless-stopped
 
   qbittorrent:
@@ -785,12 +813,113 @@ fi
 
 echo -e "${GREEN}✓ Created docker-compose.yml${NC}"
 
+# VPN failover wrapper (gluetun entrypoint)
+cat > gluetun-failover.sh << 'FAILOVER_EOF'
+#!/bin/sh
+# Ordered VPN location failover for gluetun.
+#
+# Runs gluetun connected to the primary location. If the tunnel is not healthy
+# within VPN_FAILOVER_TIMEOUT seconds (or gluetun exits), gluetun is restarted
+# against the next fallback location, in order, wrapping back to the primary
+# after the last one. Because this runs inside the gluetun container, the
+# network namespace (and the kill switch) stays in place, so containers using
+# network_mode: service:gluetun keep working across switches.
+#
+# Environment:
+#   VPN_PRIMARY_LOCATION    first location to try (default: value of $VPN_LOCATION_VAR)
+#   VPN_FALLBACK_LOCATIONS  comma-separated fallbacks, tried in order (empty = no failover)
+#   VPN_FAILOVER_TIMEOUT    seconds unhealthy before switching (default: 120)
+#   VPN_LOCATION_VAR        gluetun variable to set (default: SERVER_REGIONS)
+
+VAR="${VPN_LOCATION_VAR:-SERVER_REGIONS}"
+eval "PRIMARY=\"\${VPN_PRIMARY_LOCATION:-\$$VAR}\""
+FALLBACKS="${VPN_FALLBACK_LOCATIONS:-}"
+TIMEOUT="${VPN_FAILOVER_TIMEOUT:-120}"
+INTERVAL="${VPN_FAILOVER_CHECK_INTERVAL:-10}"
+GLUETUN="${GLUETUN_ENTRYPOINT:-/gluetun-entrypoint}"
+
+log() { echo "$(date '+%Y-%m-%dT%H:%M:%S') [failover] $*"; }
+
+# No fallbacks configured: behave exactly like the stock image.
+if [ -z "$FALLBACKS" ]; then
+    exec "$GLUETUN" "$@"
+fi
+
+child=0
+shutdown() {
+    log "Stopping"
+    [ "$child" -gt 0 ] && kill -TERM "$child" 2>/dev/null && wait "$child"
+    exit 0
+}
+trap shutdown TERM INT
+
+# Build the ordered candidate list: primary first, then fallbacks.
+all="$PRIMARY,$FALLBACKS"
+oldifs=$IFS
+IFS=','
+set -- $all
+IFS=$oldifs
+count=$#
+
+attempt=0
+while :; do
+    idx=$((attempt % count + 1))
+    eval "loc=\${$idx}"
+    # Trim surrounding whitespace.
+    loc=$(echo "$loc" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    attempt=$((attempt + 1))
+    [ -z "$loc" ] && continue
+
+    if [ "$idx" -eq 1 ]; then
+        log "Connecting to primary location: $loc"
+    else
+        log "Falling back to location $((idx - 1))/$((count - 1)): $loc"
+    fi
+
+    export "$VAR=$loc"
+    "$GLUETUN" &
+    child=$!
+
+    unhealthy=0
+    connected=0
+    while kill -0 "$child" 2>/dev/null; do
+        sleep "$INTERVAL" &
+        wait $!
+        if "$GLUETUN" healthcheck >/dev/null 2>&1; then
+            [ "$connected" -eq 0 ] && log "VPN healthy via $loc"
+            connected=1
+            unhealthy=0
+        else
+            [ "$connected" -eq 1 ] && [ "$unhealthy" -eq 0 ] && log "VPN unhealthy via $loc"
+            connected=0
+            unhealthy=$((unhealthy + INTERVAL))
+            if [ "$unhealthy" -ge "$TIMEOUT" ]; then
+                log "No healthy VPN connection via $loc for ${TIMEOUT}s, switching location"
+                kill -TERM "$child" 2>/dev/null
+                wait "$child"
+                break
+            fi
+        fi
+    done
+
+    if [ "$unhealthy" -lt "$TIMEOUT" ]; then
+        log "gluetun exited while using $loc, trying next location"
+    fi
+    child=0
+    sleep 5
+done
+FAILOVER_EOF
+chmod +x gluetun-failover.sh
+echo -e "${GREEN}✓ Created gluetun-failover.sh${NC}"
+
 # Create .env file
 cat > .env << EOF
 # VPN Provider Configuration
 VPN_SERVICE_PROVIDER=$VPN_PROVIDER
 VPN_TYPE=$VPN_TYPE
 VPN_SERVER_REGION=$VPN_REGION
+VPN_FALLBACK_REGIONS=$VPN_FALLBACKS
+VPN_FAILOVER_TIMEOUT=120
 
 EOF
 

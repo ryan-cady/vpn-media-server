@@ -9,6 +9,8 @@ services:
       - NET_ADMIN
     devices:
       - /dev/net/tun:/dev/net/tun
+    # Wrapper that falls back to VPN_FALLBACK_REGIONS if the primary region won't connect
+    entrypoint: ["/bin/sh", "/gluetun-failover.sh"]
     ports:
       # qBittorrent
       - "${QBITTORRENT_PORT:-8080}:8080"   # qBittorrent WebUI
@@ -53,6 +55,11 @@ services:
       - SERVER_REGIONS=${VPN_SERVER_REGION:-US New York}
       - SERVER_CITIES=${VPN_SERVER_CITY}
       - SERVER_HOSTNAMES=${VPN_SERVER_HOSTNAME}
+
+      # Failover: if the primary region isn't healthy within the timeout,
+      # try these regions in order (comma-separated). Leave empty to disable.
+      - VPN_FALLBACK_LOCATIONS=${VPN_FALLBACK_REGIONS:-}
+      - VPN_FAILOVER_TIMEOUT=${VPN_FAILOVER_TIMEOUT:-120}
       
       # Kill Switch - This ensures no leaks
       - FIREWALL_OUTBOUND_SUBNETS=${LOCAL_NETWORK:-192.168.1.0/24}
@@ -65,6 +72,7 @@ services:
       - TZ=${TZ:-America/New_York}
     volumes:
       - ./gluetun:/gluetun
+      - ./gluetun-failover.sh:/gluetun-failover.sh:ro
     restart: unless-stopped
 
   # qBittorrent - Routes through VPN
