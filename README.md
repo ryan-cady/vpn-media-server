@@ -701,6 +701,21 @@ devices:
 
 ---
 
+## 🏷️ Versioning
+
+The current version is in [VERSION](VERSION), and the installer shows it when it starts.
+Versions use `MAJOR.MINOR.PATCH`: breaking changes, new features, and fixes.
+
+To release a version:
+1. Update `VERSION`, then commit and push the change.
+2. From that commit, create and push a matching tag:
+
+```bash
+version="v$(cat VERSION)"
+git tag -a "$version" -m "$version"
+git push origin "$version"
+```
+
 ## 🤝 Contributing
 
 This is a personal project, but feel free to:

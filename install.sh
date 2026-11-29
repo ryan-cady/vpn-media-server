@@ -5,8 +5,16 @@
 
 set -e
 
+# Read the version from the VERSION file next to this script
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION_LABEL="version unknown"
+if [ -r "$SCRIPT_DIR/VERSION" ]; then
+    VERSION_LABEL="v$(tr -d '[:space:]' < "$SCRIPT_DIR/VERSION")"
+fi
+
 echo "=========================================="
 echo "VPN Media Server - Complete Installation"
+echo "$VERSION_LABEL"
 echo "=========================================="
 echo ""
 
