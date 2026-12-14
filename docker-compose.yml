@@ -323,6 +323,20 @@ services:
       - "${CHANNELS_PORT:-8089}:8089"  # Web UI
     restart: unless-stopped
 
+  # Tunarr - Direct network access (custom live TV channels from Plex/Jellyfin/Emby; optional)
+  # tunarr:
+  #   image: chrisbenincasa/tunarr:latest
+  #   container_name: tunarr
+  #   environment:
+  #     - PUID=${PUID:-1000}
+  #     - PGID=${PGID:-1000}
+  #     - TZ=${TZ:-America/New_York}
+  #   volumes:
+  #     - ./tunarr/config:/config/tunarr
+  #   ports:
+  #     - "${TUNARR_PORT:-8000}:8000"
+  #   restart: unless-stopped
+
   # Channels Manager - Bulk channel management UI for Channels DVR (optional)
   # channels-manager:
   #   build: https://github.com/ryan-cady/channels-manager.git

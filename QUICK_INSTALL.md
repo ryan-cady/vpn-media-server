@@ -13,7 +13,7 @@ chmod +x install.sh
 The installer is **fully interactive** and will guide you through:
 - ✅ Installing Docker & Docker Compose automatically
 - ✅ Choosing which media servers to install (Plex, Emby, Jellyfin, Channels DVR)
-- ✅ Choosing optional services (Readarr, Bazarr, Tautulli, Seerr, FlareSolverr, Channels Manager, Dispatcharr or Threadfin)
+- ✅ Choosing optional services (Readarr, Bazarr, Tautulli, Seerr, FlareSolverr, Tunarr, Channels Manager, Dispatcharr or Threadfin)
 - ✅ Selecting your VPN provider (PIA, NordVPN, ExpressVPN, Surfshark, Mullvad, ProtonVPN, or custom)
 - ✅ Entering your VPN credentials
 - ✅ Detecting your network settings
@@ -49,6 +49,7 @@ During installation, you'll be asked which media servers to install:
 | **FlareSolverr** | Bypass Cloudflare on indexers | If indexers get blocked |
 | **Tautulli** | Plex monitoring & statistics | If you installed Plex |
 | **Seerr** | User requests for Plex/Jellyfin | If you want request management |
+| **Tunarr** | Custom 24/7 live TV channels from your libraries | If you installed Plex, Jellyfin, or Emby |
 | **Channels Manager** | Bulk channel management UI | If you installed Channels DVR |
 | **Dispatcharr** *or* **Threadfin** | IPTV playlists & EPG for Channels DVR (via VPN) — pick one | If you have IPTV sources and Channels DVR |
 
@@ -117,6 +118,7 @@ Replace `YOUR_IP` with your server's IP (find with: `hostname -I`)
 | Bazarr | http://YOUR_IP:6767 | ✅ Yes |
 | Tautulli | http://YOUR_IP:8181 | ❌ No |
 | Seerr | http://YOUR_IP:5055 | ❌ No |
+| Tunarr | http://YOUR_IP:8000 | ❌ No |
 | Channels Manager | http://YOUR_IP:8090 | ❌ No |
 | Dispatcharr | http://YOUR_IP:9191 | ✅ Yes |
 | Threadfin | http://YOUR_IP:34400/web | ✅ Yes |
@@ -169,6 +171,7 @@ docker exec gluetun wget -qO- ifconfig.me
    - **Emby**: Go to http://YOUR_IP:8096 → Complete setup wizard
    - **Jellyfin**: Go to http://YOUR_IP:8096 → Complete setup wizard
    - **Channels DVR**: Go to http://YOUR_IP:8089 → Add TV sources
+   - **Tunarr**: Go to http://YOUR_IP:8000 → Add your media server, build channels, then add it to Plex/Jellyfin/Emby as an HDHomeRun tuner (or M3U: http://YOUR_IP:8000/api/channels/m3u)
    - **Channels Manager**: Go to http://YOUR_IP:8090 → Bulk manage channel visibility & favorites
    - **Dispatcharr** (http://YOUR_IP:9191) or **Threadfin** (http://YOUR_IP:34400/web): Add IPTV playlists/EPG, then add its M3U + XMLTV URLs to Channels DVR as a Custom Channels source
 
@@ -359,6 +362,7 @@ Or just re-run the installer - it will detect existing services.
 | Threadfin | 34400 | HTTP |
 | Tautulli | 8181 | HTTP |
 | Seerr | 5055 | HTTP |
+| Tunarr | 8000 | HTTP |
 | FlareSolverr | 8191 | HTTP |
 
 ---

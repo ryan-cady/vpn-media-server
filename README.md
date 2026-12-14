@@ -68,6 +68,7 @@ The installer will guide you through selecting:
 | **FlareSolverr** | 8191 | Cloudflare bypass for indexers | ✅ Yes |
 | **Tautulli** | 8181 | Plex monitoring & statistics | ❌ No |
 | **Seerr** | 5055 | Plex/Jellyfin request management | ❌ No |
+| **Tunarr** | 8000 | Custom live TV channels from your Plex/Jellyfin/Emby libraries | ❌ No |
 | **Channels Manager** | 8090 | Bulk channel management for Channels DVR | ❌ No |
 | **Dispatcharr** *or* **Threadfin** | 9191 / 34400 | IPTV manager & M3U/EPG source for Channels DVR (pick one) | ✅ Yes |
 
@@ -124,6 +125,7 @@ Don't see yours? Gluetun supports **50+ VPN providers** - select "Custom" during
     - Channels DVR                    ┌───────┴───────┐
     - Tautulli                        │               │
     - Seerr                    Kill Switch    All Torrent
+    - Tunarr
     - Channels Manager
                                       │          Services
                                  [VPN Tunnel]      │
@@ -374,7 +376,46 @@ Settings → Media Management → Root Folders:
 5. Configure request rules
 ```
 
-### 7. Optional: Set Up Channels Manager (for Channels DVR)
+### 7. Optional: Set Up Tunarr (Custom Live TV Channels)
+
+Tunarr turns your Plex, Jellyfin, or Emby libraries into 24/7 live TV channels with a full program guide. It runs outside the VPN because it only talks to your local media servers.
+
+```
+1. Go to http://YOUR_IP:8000
+2. Settings → Media Sources → add your Plex/Jellyfin/Emby server
+   (use http://YOUR_IP:32400 for Plex, http://YOUR_IP:8096 for Jellyfin/Emby)
+3. Channels → create a channel and add movies/shows to its lineup
+4. Watch the channels in a client:
+   - Plex: Live TV & DVR → Set up → it appears as an HDHomeRun tuner
+     (or enter YOUR_IP:8000 manually)
+   - Jellyfin/Emby: add an HDHomeRun tuner, or an M3U tuner with
+     http://YOUR_IP:8000/api/channels/m3u and guide http://YOUR_IP:8000/api/xmltv
+   - Channels DVR: Settings → Sources → Add Source → Custom Channels
+     - Source URL: http://YOUR_IP:8000/api/channels/m3u
+     - XMLTV Guide Data: http://YOUR_IP:8000/api/xmltv
+```
+
+For hardware transcoding, add `devices: [/dev/dri:/dev/dri]` (Intel/AMD) or the Nvidia runtime to the service. See the [Tunarr docs](https://tunarr.com/getting-started/run/).
+
+**Manual setup** (if not installed via the installer):
+
+```yaml
+# Add to docker-compose.yml:
+tunarr:
+  image: chrisbenincasa/tunarr:latest
+  container_name: tunarr
+  environment:
+    - PUID=1000
+    - PGID=1000
+    - TZ=America/New_York
+  volumes:
+    - ./tunarr/config:/config/tunarr
+  ports:
+    - "8000:8000"
+  restart: unless-stopped
+```
+
+### 8. Optional: Set Up Channels Manager (for Channels DVR)
 
 Channels Manager provides a web UI to bulk-manage channel visibility and favorites across all your Channels DVR sources.
 
@@ -400,7 +441,7 @@ channels-manager:
   restart: unless-stopped
 ```
 
-### 8. Optional: Set Up an IPTV Manager (Dispatcharr or Threadfin)
+### 9. Optional: Set Up an IPTV Manager (Dispatcharr or Threadfin)
 
 If you chose Channels DVR, the installer lets you pick **one** IPTV manager. Both run through the VPN and feed Channels DVR the same way: an M3U playlist URL plus an XMLTV guide URL.
 
@@ -787,6 +828,7 @@ This project uses excellent open-source software:
 - [Bazarr](https://www.bazarr.media/) - Subtitle management
 - [Seerr](https://github.com/seerr-team/seerr) - Request management for Plex/Jellyfin
 - [Tautulli](https://tautulli.com/) - Plex monitoring
+- [Tunarr](https://tunarr.com/) - Custom live TV channels from your media libraries
 - [Channels Manager](https://github.com/ryan-cady/channels-manager) - Bulk channel management for Channels DVR
 - [Dispatcharr](https://github.com/Dispatcharr/Dispatcharr) - IPTV & stream management
 - [Threadfin](https://github.com/Threadfin/Threadfin) - M3U/EPG proxy for IPTV

@@ -176,6 +176,15 @@ if [[ " ${SELECTED_MEDIA_SERVERS[@]} " =~ " plex " ]] || [[ " ${SELECTED_MEDIA_S
     fi
 fi
 
+# Tunarr (live TV channels built from your Plex/Jellyfin/Emby libraries)
+if [[ " ${SELECTED_MEDIA_SERVERS[@]} " =~ " plex " ]] || [[ " ${SELECTED_MEDIA_SERVERS[@]} " =~ " jellyfin " ]] || [[ " ${SELECTED_MEDIA_SERVERS[@]} " =~ " emby " ]]; then
+    read -p "Install Tunarr (custom live TV channels from your media libraries)? (y/N): " INSTALL_TUNARR
+    if [[ $INSTALL_TUNARR =~ ^[Yy]$ ]]; then
+        SELECTED_OPTIONAL_SERVICES+=("tunarr")
+        echo -e "${GREEN}✓ Tunarr will be installed${NC}"
+    fi
+fi
+
 # Channels Manager (bulk channel management UI for Channels DVR)
 if [[ " ${SELECTED_MEDIA_SERVERS[@]} " =~ " channels-dvr " ]]; then
     read -p "Install Channels Manager (bulk channel management for Channels DVR)? (y/N): " INSTALL_CHANNELS_MANAGER
@@ -769,6 +778,24 @@ if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " seerr " ]]; then
 EOF
 fi
 
+if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " tunarr " ]]; then
+    cat >> docker-compose.yml << 'EOF'
+
+  tunarr:
+    image: chrisbenincasa/tunarr:latest
+    container_name: tunarr
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+    volumes:
+      - ./tunarr/config:/config/tunarr
+    ports:
+      - "${TUNARR_PORT:-8000}:8000"
+    restart: unless-stopped
+EOF
+fi
+
 if [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " channels-manager " ]]; then
     cat >> docker-compose.yml << 'EOF'
 
@@ -1003,6 +1030,7 @@ EOF
 [[ " ${SELECTED_MEDIA_SERVERS[@]} " =~ " channels-dvr " ]] && echo "CHANNELS_PORT=8089" >> .env
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " tautulli " ]] && echo "TAUTULLI_PORT=8181" >> .env
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " seerr " ]] && echo "SEERR_PORT=5055" >> .env
+[[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " tunarr " ]] && echo "TUNARR_PORT=8000" >> .env
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " channels-manager " ]] && echo -e "CHANNELS_MANAGER_PORT=8090\nCHANNELS_DVR_HOST=${SERVER_IP}:8089" >> .env
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " dispatcharr " ]] && echo "DISPATCHARR_PORT=9191" >> .env
 [[ " ${SELECTED_OPTIONAL_SERVICES[@]} " =~ " threadfin " ]] && echo "THREADFIN_PORT=34400" >> .env
@@ -1093,6 +1121,7 @@ for service in "${SELECTED_OPTIONAL_SERVICES[@]}"; do
         bazarr) echo "  - Bazarr:           http://${SERVER_IP}:6767" ;;
         tautulli) echo "  - Tautulli:         http://${SERVER_IP}:8181" ;;
         seerr) echo "  - Seerr:            http://${SERVER_IP}:5055" ;;
+        tunarr) echo "  - Tunarr:           http://${SERVER_IP}:8000" ;;
         channels-manager) echo "  - Channels Manager: http://${SERVER_IP}:8090" ;;
         dispatcharr) echo "  - Dispatcharr:      http://${SERVER_IP}:9191" ;;
         threadfin) echo "  - Threadfin:        http://${SERVER_IP}:34400/web" ;;
